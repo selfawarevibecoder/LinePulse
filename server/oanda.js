@@ -261,7 +261,10 @@ export async function fetchOandaCandles(symbol, tf = '1m', count = 1200, toUnixS
     }
     if (ts <= lastTime) continue;
     lastTime = ts;
-    bars.push({ time: ts, open: o, high: h, low: l, close: cl });
+    const vol = Number(c.volume);
+    const bar = { time: ts, open: o, high: h, low: l, close: cl };
+    if (Number.isFinite(vol) && vol > 0) bar.volume = vol;
+    bars.push(bar);
   }
 
   if (needsResample && bars.length > 0) {

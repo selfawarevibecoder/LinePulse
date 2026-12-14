@@ -1233,6 +1233,68 @@ body.resizing-row * {
   cursor: crosshair;
 }
 
+.pane-canvas-host.zoom-mode {
+  cursor: zoom-in;
+}
+
+/* TradingView-style floating bottom-center Zoom Out / Zoom In controls */
+.pane-zoom-pills {
+  position: absolute;
+  left: calc(50% - 28px);
+  bottom: 34px;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--bg-elevated) 86%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  opacity: 0.45;
+  transition: opacity 0.16s ease, border-color 0.16s ease;
+  user-select: none;
+}
+
+.pane-canvas-host:hover .pane-zoom-pills {
+  opacity: 0.82;
+}
+
+.pane-zoom-pills:hover,
+.pane-zoom-pills:focus-within {
+  opacity: 1;
+  border-color: var(--border-strong);
+}
+
+.zoom-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: 5px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.zoom-pill-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.zoom-pill-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.zoom-pill-btn:active {
+  color: #ffffff;
+  background: var(--accent);
+}
+
 /* TradingView-style bottom-right log / auto scale buttons */
 .pane-scale-pills {
   position: absolute;
@@ -4421,6 +4483,23 @@ body.is-mobile-ui[data-mob-tab="backtest"] .charts-grid {
 body.is-mobile-ui .draw-toolbar {
   width: 38px;
   padding: 4px 2px;
+}
+
+body.is-mobile-ui .pane-zoom-pills {
+  bottom: 36px;
+  opacity: 0.9;
+  padding: 3px;
+  gap: 4px;
+}
+
+body.is-mobile-ui .zoom-pill-btn {
+  width: 32px;
+  height: 28px;
+}
+
+body.is-mobile-ui .zoom-pill-btn svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* On narrow folded outer phone screen (<=600px), enforce crisp single-chart view */

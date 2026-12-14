@@ -176,6 +176,8 @@ export class ChartPane {
     this.editBarOpen = false;
     this.dragInfo = null;
     this.marqueeInfo = null;
+    this.zoomBoxInfo = null;
+    this.zoomHistory = [];
 
     this._buildDom();
     this._initChart();
@@ -312,6 +314,22 @@ export class ChartPane {
           <button type="button" class="dbar-btn dbar-del-btn" title="Delete selected drawing(s) (Delete)">Delete</button>
           <button type="button" class="dbar-btn dbar-close-btn" title="Close (Esc)" aria-label="Close">✕</button>
         </div>
+        <div class="pane-zoom-pills" role="group" aria-label="Chart zoom controls">
+          <button type="button" class="zoom-pill-btn pane-zoom-out-btn" title="${t('zoom.outTitle')}" aria-label="${t('zoom.outLabel')}">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.45"/>
+              <path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>
+              <path d="M5 7h4" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button type="button" class="zoom-pill-btn pane-zoom-in-btn" title="${t('zoom.inTitle')}" aria-label="${t('zoom.inLabel')}">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.45"/>
+              <path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>
+              <path d="M7 5v4M5 7h4" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
         <div class="pane-scale-pills" role="group" aria-label="Price scale mode">
           <button type="button" class="scale-pill-btn pane-log-btn ${this.state.logScale ? 'active' : ''}" aria-pressed="${this.state.logScale ? 'true' : 'false'}" title="Toggle Logarithmic price scale">log</button>
           <button type="button" class="scale-pill-btn pane-auto-btn active" aria-pressed="true" title="Toggle Auto price scaling (fits candles vertically)">auto</button>
@@ -364,6 +382,9 @@ export class ChartPane {
     this.dbarAlertBtn = el.querySelector('.dbar-alert-btn');
     this.dbarDelBtn = el.querySelector('.dbar-del-btn');
     this.dbarCloseBtn = el.querySelector('.dbar-close-btn');
+    this.zoomPillsEl = el.querySelector('.pane-zoom-pills');
+    this.zoomInBtn = el.querySelector('.pane-zoom-in-btn');
+    this.zoomOutBtn = el.querySelector('.pane-zoom-out-btn');
     this.logScaleBtn = el.querySelector('.pane-log-btn');
     this.autoScaleBtn = el.querySelector('.pane-auto-btn');
     this.posTooltipEl = el.querySelector('.pane-pos-tooltip');
@@ -405,6 +426,23 @@ export class ChartPane {
       e.stopPropagation();
       this.resetChartView();
     });
+    if (this.zoomPillsEl) {
+      this.zoomPillsEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    }
+    if (this.zoomInBtn) {
+      this.zoomInBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onActivate(this.id);
+        this.zoomIn({ saveHistory: false });
+      });
+    }
+    if (this.zoomOutBtn) {
+      this.zoomOutBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onActivate(this.id);
+        this.zoomOut({ preferHistory: true });
+      });
+    }
     this.logScaleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.setLogScale(!this.state.logScale);
@@ -811,8 +849,10 @@ export class ChartPane {
     if (typeof magnetEnabled === 'boolean') this.magnetEnabled = magnetEnabled;
     this.draftDrawing = null;
     this.marqueeInfo = null;
+    this.zoomBoxInfo = null;
     this.drawingsPrimitive.setMarquee(null);
-    this.hostEl.classList.toggle('drawing-mode', this.activeTool !== 'cursor');
+    this.hostEl.classList.toggle('drawing-mode', this.activeTool !== 'cursor' && this.activeTool !== 'zoomin');
+    this.hostEl.classList.toggle('zoom-mode', this.activeTool === 'zoomin');
     this.drawingsPrimitive.setSnapIndicator(null);
     this.drawingsPrimitive.setData(this.drawings, this.draftDrawing, this.selectedDrawingIds);
   }
@@ -1731,6 +1771,12 @@ export class ChartPane {
   }
 
   finishActiveDraft() {
+    if (this.zoomBoxInfo) {
+      this.zoomBoxInfo = null;
+      this._setChartPanEnabled(true);
+      this.drawingsPrimitive.setMarquee(null);
+      return true;
+    }
     if (!this.draftDrawing) return false;
     if (this.draftDrawing.type === 'zigzag') {
       const finished = { ...this.draftDrawing };
@@ -1769,7 +1815,7 @@ export class ChartPane {
         this.finishActiveDraft();
         return;
       }
-      if (e.target.closest('.drawing-edit-bar, .pane-news-card, .pane-scale-pills, .pane-overlay-msg, .pane-pos-tooltip')) {
+      if (e.target.closest('.drawing-edit-bar, .pane-news-card, .pane-scale-pills, .pane-zoom-pills, .pane-overlay-msg, .pane-pos-tooltip')) {
         return;
       }
       const { x, y } = this._getRelativeCoords(e);
@@ -1791,6 +1837,7 @@ export class ChartPane {
         e.target.closest('.drawing-edit-bar') ||
         e.target.closest('.pane-overlay-msg') ||
         e.target.closest('.pane-scale-pills') ||
+        e.target.closest('.pane-zoom-pills') ||
         e.target.closest('.pane-news-card') ||
         e.target.closest('.pane-context-menu') ||
         e.target.closest('.pane-pos-tooltip')
@@ -1880,6 +1927,15 @@ export class ChartPane {
       if (!this._isInsidePlotArea(x, y)) return;
 
       const useMagnet = e.altKey ? !this.magnetEnabled : this.magnetEnabled;
+
+      if (this.activeTool === 'zoomin') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.zoomBoxInfo = { x1: x, y1: y, x2: x, y2: y };
+        this._setChartPanEnabled(false);
+        this.drawingsPrimitive.setMarquee({ ...this.zoomBoxInfo, mode: 'zoom' });
+        return;
+      }
 
       if (this.activeTool !== 'cursor') {
         e.preventDefault();
@@ -2137,8 +2193,15 @@ export class ChartPane {
       const { x, y } = this._getRelativeCoords(e);
       const useMagnet = e.altKey ? !this.magnetEnabled : this.magnetEnabled;
 
+      if (this.zoomBoxInfo) {
+        this.zoomBoxInfo.x2 = x;
+        this.zoomBoxInfo.y2 = y;
+        this.drawingsPrimitive.setMarquee({ ...this.zoomBoxInfo, mode: 'zoom' });
+        return;
+      }
+
       if (this.activeTool !== 'cursor' && !this.draftDrawing) {
-        if (useMagnet && this.activeTool !== 'text' && this._isInsidePlotArea(x, y)) {
+        if (useMagnet && this.activeTool !== 'text' && this.activeTool !== 'zoomin' && this._isInsidePlotArea(x, y)) {
           const snap = this._snapToBarOhlc(x, y);
           this.drawingsPrimitive.setSnapIndicator(
             snap ? { x: snap.snapX, y: snap.snapY, color: this.drawingColor } : null
@@ -2426,6 +2489,17 @@ export class ChartPane {
       if (wasPanning && this.pendingOlderBars) {
         this._flushPendingOlderBars();
       }
+      if (this.zoomBoxInfo) {
+        const z = this.zoomBoxInfo;
+        this.zoomBoxInfo = null;
+        this._setChartPanEnabled(true);
+        this.drawingsPrimitive.setMarquee(null);
+        const zoomKind = this.zoomToPixelRect(z.x1, z.y1, z.x2, z.y2);
+        if (zoomKind === 'box') {
+          this.callbacks.onDrawingFinished();
+        }
+        return;
+      }
       if (this.marqueeInfo) {
         const m = this.marqueeInfo;
         this.marqueeInfo = null;
@@ -2471,7 +2545,7 @@ export class ChartPane {
         this.finishActiveDraft();
         return;
       }
-      if (e.target.closest('.drawing-edit-bar') || e.target.closest('.pane-scale-pills')) return;
+      if (e.target.closest('.drawing-edit-bar') || e.target.closest('.pane-scale-pills') || e.target.closest('.pane-zoom-pills')) return;
       const { x, y, rect } = this._getRelativeCoords(e);
 
       // Double-click right price axis -> immediately re-enable Auto scale (just like TradingView!)
@@ -2622,6 +2696,7 @@ export class ChartPane {
     this.selectedDrawingIds.clear();
     this.editBarOpen = false;
     this.draftDrawing = null;
+    this.zoomHistory = [];
     this._syncEditBar();
     this._syncHeaderLabels();
     return this.loadHistory();
@@ -2673,6 +2748,7 @@ export class ChartPane {
       return Promise.resolve();
     }
     this.state.tf = tf;
+    this.zoomHistory = [];
     this.updateTimeframeOptions(this.timeframesList);
     const isSubMin = ['1s', '5s', '15s', '30s'].includes(tf);
     this.chart.applyOptions({
@@ -3196,6 +3272,7 @@ export class ChartPane {
 
   resetChartView() {
     // Re-enable vertical Auto scale AND fit/center recent candles cleanly
+    this.zoomHistory = [];
     this.setAutoScale(true);
     if (this.bars.length > 160) {
       this.chart.timeScale().setVisibleLogicalRange({
@@ -3209,9 +3286,111 @@ export class ChartPane {
   }
 
   fitContent() {
+    this.zoomHistory = [];
     this.setAutoScale(true);
     this.chart.timeScale().fitContent();
     this.drawingsPrimitive.requestRedraw();
+  }
+
+  zoomIn({ factor = 0.72, anchorLogical = null, saveHistory = false } = {}) {
+    const ts = this.chart?.timeScale();
+    const range = ts?.getVisibleLogicalRange();
+    if (!ts || !range) return false;
+    const span = range.to - range.from;
+    if (!Number.isFinite(span) || span <= 0) return false;
+    const minSpan = 6;
+    const targetSpan = Math.max(minSpan, span * factor);
+    if (targetSpan >= span - 0.05) return false;
+
+    let ratio;
+    if (Number.isFinite(anchorLogical)) {
+      ratio = Math.max(0.05, Math.min(0.95, (anchorLogical - range.from) / span));
+    } else if (this.bars.length > 0 && range.to >= this.bars.length - 5) {
+      ratio = 0.82;
+    } else {
+      ratio = 0.5;
+    }
+
+    if (saveHistory) {
+      this.zoomHistory.push({ from: range.from, to: range.to });
+      if (this.zoomHistory.length > 25) this.zoomHistory.shift();
+    }
+
+    const anchor = range.from + span * ratio;
+    ts.setVisibleLogicalRange({
+      from: anchor - targetSpan * ratio,
+      to: anchor + targetSpan * (1 - ratio),
+    });
+    this.drawingsPrimitive.requestRedraw();
+    return true;
+  }
+
+  zoomOut({ factor = 1 / 0.72, preferHistory = false } = {}) {
+    const ts = this.chart?.timeScale();
+    const range = ts?.getVisibleLogicalRange();
+    if (!ts || !range) return false;
+
+    if (preferHistory && this.zoomHistory.length > 0) {
+      const prev = this.zoomHistory.pop();
+      if (prev && Number.isFinite(prev.from) && Number.isFinite(prev.to) && prev.to > prev.from) {
+        ts.setVisibleLogicalRange(prev);
+        this.drawingsPrimitive.requestRedraw();
+        return true;
+      }
+    }
+
+    const span = range.to - range.from;
+    if (!Number.isFinite(span) || span <= 0) return false;
+    const maxSpan = Math.max(this.bars.length * 1.6, 500);
+    const targetSpan = Math.min(maxSpan, span * factor);
+    if (targetSpan <= span + 0.05) return false;
+
+    const ratio = this.bars.length > 0 && range.to >= this.bars.length - 5 ? 0.82 : 0.5;
+    const anchor = range.from + span * ratio;
+    ts.setVisibleLogicalRange({
+      from: anchor - targetSpan * ratio,
+      to: anchor + targetSpan * (1 - ratio),
+    });
+    this.drawingsPrimitive.requestRedraw();
+    return true;
+  }
+
+  zoomToPixelRect(x1, y1, x2, y2) {
+    const ts = this.chart?.timeScale();
+    const range = ts?.getVisibleLogicalRange();
+    if (!ts || !range) return null;
+
+    const minX = Math.min(x1, x2);
+    const maxX = Math.max(x1, x2);
+    if (maxX - minX < 10) {
+      const clickLogical = ts.coordinateToLogical((x1 + x2) / 2);
+      this.zoomIn({ factor: 0.65, anchorLogical: clickLogical, saveHistory: true });
+      return 'click';
+    }
+
+    const l1 = ts.coordinateToLogical(minX);
+    const l2 = ts.coordinateToLogical(maxX);
+    if (l1 === null || l2 === null || !Number.isFinite(l1) || !Number.isFinite(l2)) {
+      this.zoomIn({ factor: 0.65, saveHistory: true });
+      return 'click';
+    }
+
+    let from = Math.min(l1, l2);
+    let to = Math.max(l1, l2);
+    const minSpan = 6;
+    if (to - from < minSpan) {
+      const mid = (from + to) / 2;
+      from = mid - minSpan / 2;
+      to = mid + minSpan / 2;
+    }
+
+    this.zoomHistory.push({ from: range.from, to: range.to });
+    if (this.zoomHistory.length > 25) this.zoomHistory.shift();
+
+    this.setAutoScale(true);
+    ts.setVisibleLogicalRange({ from, to });
+    this.drawingsPrimitive.requestRedraw();
+    return 'box';
   }
 
   /**

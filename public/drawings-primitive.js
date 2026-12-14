@@ -1060,19 +1060,31 @@ export class DrawingsPrimitive {
       }
     }
 
-    // 2b. Marquee multi-select rectangle (Shift + drag on empty plot)
+    // 2b. Marquee multi-select or Zoom-In selection rectangle
     if (this._marquee) {
       const mx = Math.min(this._marquee.x1, this._marquee.x2);
       const my = Math.min(this._marquee.y1, this._marquee.y2);
       const mw = Math.abs(this._marquee.x2 - this._marquee.x1);
       const mh = Math.abs(this._marquee.y2 - this._marquee.y1);
       ctx.save();
-      ctx.fillStyle = 'rgba(41, 98, 255, 0.14)';
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1.25;
-      ctx.setLineDash([4, 3]);
-      ctx.fillRect(mx, my, mw, mh);
-      ctx.strokeRect(mx, my, mw, mh);
+      if (this._marquee.mode === 'zoom') {
+        // TradingView-style vertical range highlight + crisp zoom box
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+        ctx.fillRect(mx, 0, mw, height);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 3]);
+        ctx.fillRect(mx, my, mw, mh);
+        ctx.strokeRect(mx, my, mw, mh);
+      } else {
+        ctx.fillStyle = 'rgba(41, 98, 255, 0.14)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([4, 3]);
+        ctx.fillRect(mx, my, mw, mh);
+        ctx.strokeRect(mx, my, mw, mh);
+      }
       ctx.restore();
     }
 

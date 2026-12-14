@@ -129,18 +129,22 @@ export function resampleOhlc(bars, parsed, source = null) {
   for (const bar of bars) {
     const bucketTime = getBucketTimestamp(bar.time, parsed, openHourNy);
     const existing = buckets.get(bucketTime);
+    const vol = Number.isFinite(bar.volume) && bar.volume > 0 ? bar.volume : 0;
     if (!existing) {
-      buckets.set(bucketTime, {
+      const next = {
         time: bucketTime,
         open: bar.open,
         high: bar.high,
         low: bar.low,
         close: bar.close,
-      });
+      };
+      if (vol > 0) next.volume = vol;
+      buckets.set(bucketTime, next);
     } else {
       if (bar.high > existing.high) existing.high = bar.high;
       if (bar.low < existing.low) existing.low = bar.low;
       existing.close = bar.close;
+      if (vol > 0) existing.volume = (existing.volume || 0) + vol;
     }
   }
   return Array.from(buckets.values()).sort((a, b) => a.time - b.time);

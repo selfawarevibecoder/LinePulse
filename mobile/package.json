@@ -1,6 +1,6 @@
 {
   "name": "velox-charts-mobile",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "description": "Velox Charts Standalone Mobile App (Android APK & iOS Capacitor — Zero Embedded Keys)",
   "scripts": {

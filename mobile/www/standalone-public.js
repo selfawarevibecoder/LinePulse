@@ -53,10 +53,16 @@
     { symbol: '@URO.1', display: '6E1!', name: 'CME Euro FX Futures', source: 'cme', exchange: 'CME', category: 'Futures', precision: 5 },
     { symbol: '@CL.1', display: 'CL1!', name: 'NYMEX WTI Crude Oil Futures', source: 'cme', exchange: 'CME/NYMEX', category: 'Futures', precision: 2 },
     { symbol: '@SI.1', display: 'SI1!', name: 'COMEX Silver Futures', source: 'cme', exchange: 'CME/COMEX', category: 'Futures', precision: 3 },
+    { symbol: '@BTC.1', display: 'BTC1!', name: 'CME Bitcoin Futures', source: 'cme', exchange: 'CME', category: 'Futures', precision: 1 },
+    { symbol: '@ETH.1', display: 'ETH1!', name: 'CME Ether Futures', source: 'cme', exchange: 'CME', category: 'Futures', precision: 2 },
     { symbol: 'BTCUSDT', display: 'BTCUSDT', name: 'Bitcoin / TetherUS', source: 'binance', exchange: 'BINANCE', category: 'Crypto', precision: 2 },
     { symbol: 'ETHUSDT', display: 'ETHUSDT', name: 'Ethereum / TetherUS', source: 'binance', exchange: 'BINANCE', category: 'Crypto', precision: 2 },
     { symbol: 'SOLUSDT', display: 'SOLUSDT', name: 'Solana / TetherUS', source: 'binance', exchange: 'BINANCE', category: 'Crypto', precision: 2 },
     { symbol: 'XRPUSDT', display: 'XRPUSDT', name: 'XRP / TetherUS', source: 'binance', exchange: 'BINANCE', category: 'Crypto', precision: 4 },
+    { symbol: 'BTC-USD', display: 'BTC/USD', name: 'Bitcoin / US Dollar', source: 'coinbase', exchange: 'COINBASE', category: 'Crypto', precision: 2 },
+    { symbol: 'ETH-USD', display: 'ETH/USD', name: 'Ethereum / US Dollar', source: 'coinbase', exchange: 'COINBASE', category: 'Crypto', precision: 2 },
+    { symbol: 'BTCUSDT', display: 'BTCUSDT', name: 'Bitcoin / TetherUS Spot', source: 'bybit', exchange: 'BYBIT', category: 'Crypto', precision: 2 },
+    { symbol: 'ETHUSDT', display: 'ETHUSDT', name: 'Ethereum / TetherUS Spot', source: 'bybit', exchange: 'BYBIT', category: 'Crypto', precision: 2 },
     { symbol: 'XU100.IS', display: 'BIST 100', name: 'Borsa Istanbul 100 Index', source: 'stocks', exchange: 'BIST', category: 'BIST', precision: 2 },
     { symbol: 'XU030.IS', display: 'BIST 30', name: 'Borsa Istanbul 30 Index', source: 'stocks', exchange: 'BIST', category: 'BIST', precision: 2 },
     { symbol: 'XBANK.IS', display: 'XBANK', name: 'BIST Banks Index', source: 'stocks', exchange: 'BIST', category: 'BIST', precision: 2 },
@@ -92,6 +98,8 @@
     '@AD.1': '6A=F', '6A1!': '6A=F',
     '@CD.1': '6C=F', '6C1!': '6C=F',
     '@SF.1': '6S=F', '6S1!': '6S=F',
+    '@BTC.1': 'BTC=F', 'BTC1!': 'BTC=F', 'BTC=F': 'BTC=F', 'CME:BTC1!': 'BTC=F',
+    '@ETH.1': 'ETH=F', 'ETH1!': 'ETH=F', 'ETH=F': 'ETH=F', 'CME:ETH1!': 'ETH=F',
     '.DXY': 'DX-Y.NYB', 'DXY': 'DX-Y.NYB',
     'TRY=': 'TRY=X', 'USDTRY': 'TRY=X', 'USD/TRY': 'TRY=X',
     'EURTRY=': 'EURTRY=X', 'EURTRY': 'EURTRY=X', 'EUR/TRY': 'EURTRY=X',
@@ -234,6 +242,9 @@
       this.listeners = new Map();
       this.closed = false;
       this.timer = null;
+      this.binanceWs = null;
+      this.wsRetryTimer = null;
+      this.wsHostIdx = 0;
       this._start();
     }
     addEventListener(type, fn) {
@@ -253,7 +264,65 @@
     close() {
       this.closed = true;
       if (this.timer) clearInterval(this.timer);
+      if (this.wsRetryTimer) clearTimeout(this.wsRetryTimer);
       this.timer = null;
+      this.wsRetryTimer = null;
+      if (this.binanceWs) {
+        try { this.binanceWs.close(); } catch {}
+        this.binanceWs = null;
+      }
+    }
+    _connectBinanceWs(symbols) {
+      if (this.closed || !symbols.length || typeof WebSocket === 'undefined') return;
+      if (this.binanceWs) {
+        try { this.binanceWs.close(); } catch {}
+        this.binanceWs = null;
+      }
+      const streams = symbols
+        .slice(0, 20)
+        .map((s) => `${String(s).toLowerCase().replace(/[^a-z0-9]/g, '')}@miniTicker`)
+        .join('/');
+      const hosts = [
+        `wss://data-stream.binance.vision/stream?streams=${streams}`,
+        `wss://stream.binance.com:9443/stream?streams=${streams}`,
+      ];
+      const wsUrl = hosts[this.wsHostIdx % hosts.length];
+      try {
+        const ws = new WebSocket(wsUrl);
+        this.binanceWs = ws;
+        ws.onmessage = (ev) => {
+          if (this.closed) return;
+          try {
+            const msg = JSON.parse(ev.data);
+            const d = msg?.data || msg;
+            const sym = String(d?.s || '').toUpperCase();
+            const px = Number(d?.c);
+            if (!sym || !Number.isFinite(px) || px <= 0) return;
+            const ts = d?.E ? Math.floor(Number(d.E) / 1000) : Math.floor(Date.now() / 1000);
+            const prevClose = Number(d?.o);
+            this._emit('tick', {
+              source: 'binance',
+              symbol: sym,
+              price: px,
+              time: ts,
+              prevClose: Number.isFinite(prevClose) && prevClose > 0 ? prevClose : null,
+              feedMode: 'live',
+            });
+          } catch {}
+        };
+        ws.onerror = () => {
+          try { ws.close(); } catch {}
+        };
+        ws.onclose = () => {
+          if (this.closed || this.binanceWs !== ws) return;
+          this.binanceWs = null;
+          this.wsHostIdx += 1;
+          this.wsRetryTimer = setTimeout(() => this._connectBinanceWs(symbols), 2500);
+        };
+      } catch {
+        this.wsHostIdx += 1;
+        this.wsRetryTimer = setTimeout(() => this._connectBinanceWs(symbols), 3500);
+      }
     }
     _start() {
       const u = new URL(this.url, window.location.origin);
@@ -263,7 +332,12 @@
         cme: parseList('cme'),
         stocks: parseList('stocks'),
         binance: parseList('binance'),
+        coinbase: parseList('coinbase'),
+        bybit: parseList('bybit'),
       };
+      if (subs.binance.length) {
+        this._connectBinanceWs(subs.binance);
+      }
       const poll = async () => {
         if (this.closed) return;
         const cfg = readUserConfig();
@@ -299,15 +373,51 @@
           }
         }
 
-        if (subs.binance.length) {
-          try {
-            const rows = await nativeHttpGet(`https://api.binance.com/api/v3/ticker/price?symbols=${encodeURIComponent(JSON.stringify(subs.binance))}`);
-            const nowSec = Math.floor(Date.now() / 1000);
-            for (const r of Array.isArray(rows) ? rows : []) {
-              const px = Number(r.price);
-              if (Number.isFinite(px)) this._emit('tick', { source: 'binance', symbol: r.symbol, price: px, time: nowSec, feedMode: 'live' });
-            }
-          } catch {}
+        const wsOpen = this.binanceWs && this.binanceWs.readyState === 1;
+        if (subs.binance.length && !wsOpen) {
+          const nowSec = Math.floor(Date.now() / 1000);
+          await Promise.all(
+            subs.binance.slice(0, 12).map(async (sym) => {
+              const clean = String(sym).toUpperCase().replace(/[^A-Z0-9]/g, '');
+              for (const base of ['https://data-api.binance.vision', 'https://api.binance.com']) {
+                try {
+                  const r = await nativeHttpGet(`${base}/api/v3/ticker/price?symbol=${encodeURIComponent(clean)}`);
+                  const px = Number(r?.price);
+                  if (Number.isFinite(px) && px > 0) {
+                    this._emit('tick', { source: 'binance', symbol: sym, price: px, time: nowSec, feedMode: 'live' });
+                    return;
+                  }
+                } catch {}
+              }
+            })
+          );
+        }
+
+        if (subs.coinbase.length) {
+          const nowSec = Math.floor(Date.now() / 1000);
+          await Promise.all(
+            subs.coinbase.slice(0, 8).map(async (sym) => {
+              try {
+                const prod = String(sym).toUpperCase().replace('/', '-');
+                const r = await nativeHttpGet(`https://api.exchange.coinbase.com/products/${encodeURIComponent(prod)}/ticker`, UA_HEADERS);
+                const px = Number(r?.price);
+                if (Number.isFinite(px) && px > 0) this._emit('tick', { source: 'coinbase', symbol: sym, price: px, time: nowSec, feedMode: 'live' });
+              } catch {}
+            })
+          );
+        }
+        if (subs.bybit.length) {
+          const nowSec = Math.floor(Date.now() / 1000);
+          await Promise.all(
+            subs.bybit.slice(0, 8).map(async (sym) => {
+              try {
+                const clean = String(sym).toUpperCase().replace(/[^A-Z0-9]/g, '');
+                const r = await nativeHttpGet(`https://api.bybit.com/v5/market/tickers?category=spot&symbol=${encodeURIComponent(clean)}`, UA_HEADERS);
+                const px = Number(r?.result?.list?.[0]?.lastPrice);
+                if (Number.isFinite(px) && px > 0) this._emit('tick', { source: 'bybit', symbol: sym, price: px, time: nowSec, feedMode: 'live' });
+              } catch {}
+            })
+          );
         }
 
         const yhPairs = [
@@ -333,8 +443,8 @@
           })
         );
       };
-      setTimeout(poll, 150);
-      this.timer = setInterval(poll, 5000);
+      setTimeout(poll, 120);
+      this.timer = setInterval(poll, 2500);
     }
   }
 
@@ -436,14 +546,49 @@
 
       if (source === 'binance') {
         const interval = tf === '1d' ? '1d' : tf === '1w' ? '1w' : tf;
-        const rows = await nativeHttpGet(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=${count}`);
+        const clean = String(symbol).toUpperCase().replace(/[^A-Z0-9]/g, '');
+        let rows = null;
+        for (const base of ['https://data-api.binance.vision', 'https://api.binance.com']) {
+          try {
+            rows = await nativeHttpGet(`${base}/api/v3/klines?symbol=${encodeURIComponent(clean)}&interval=${encodeURIComponent(interval)}&limit=${count}`);
+            if (Array.isArray(rows) && rows.length) break;
+          } catch {}
+        }
         const bars = (Array.isArray(rows) ? rows : []).map((r) => ({
           time: Math.floor(r[0] / 1000),
           open: Number(r[1]),
           high: Number(r[2]),
           low: Number(r[3]),
           close: Number(r[4]),
+          volume: Number(r[5]) || 0,
         }));
+        return jsonResp({ source, symbol, tf, precision: 2, bucketSec: tfToSeconds(tf), feedMode: 'live', bars, lastPrice: bars.length ? bars[bars.length - 1].close : null });
+      }
+
+      if (source === 'coinbase') {
+        const prod = String(symbol).toUpperCase().replace('/', '-');
+        const tfSec = tfToSeconds(tf);
+        const grans = [60, 300, 900, 3600, 21600, 86400];
+        let gran = 60;
+        for (const g of grans) if (g <= tfSec) gran = g;
+        const rows = await nativeHttpGet(`https://api.exchange.coinbase.com/products/${encodeURIComponent(prod)}/candles?granularity=${gran}`, UA_HEADERS);
+        let bars = (Array.isArray(rows) ? rows : [])
+          .map((r) => ({ time: Math.floor(Number(r[0])), low: Number(r[1]), high: Number(r[2]), open: Number(r[3]), close: Number(r[4]), volume: Number(r[5]) || 0 }))
+          .filter((b) => Number.isFinite(b.time) && Number.isFinite(b.close))
+          .sort((a, b) => a.time - b.time);
+        if (tfSec > gran) bars = resampleBars(bars, tf);
+        return jsonResp({ source, symbol, tf, precision: 2, bucketSec: tfSec, feedMode: 'live', bars: bars.slice(-count), lastPrice: bars.length ? bars[bars.length - 1].close : null });
+      }
+
+      if (source === 'bybit') {
+        const clean = String(symbol).toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const bmap = { '1m': '1', '3m': '3', '5m': '5', '15m': '15', '30m': '30', '1h': '60', '2h': '120', '4h': '240', '12h': '720', '1d': 'D', '1w': 'W', '1M': 'M' };
+        const iv = bmap[tf] || '15';
+        const json = await nativeHttpGet(`https://api.bybit.com/v5/market/kline?category=spot&symbol=${encodeURIComponent(clean)}&interval=${iv}&limit=${count}`, UA_HEADERS);
+        const bars = (json?.result?.list || [])
+          .map((r) => ({ time: Math.floor(Number(r[0]) / 1000), open: Number(r[1]), high: Number(r[2]), low: Number(r[3]), close: Number(r[4]), volume: Number(r[5]) || 0 }))
+          .filter((b) => Number.isFinite(b.time) && Number.isFinite(b.close))
+          .sort((a, b) => a.time - b.time);
         return jsonResp({ source, symbol, tf, precision: 2, bucketSec: tfToSeconds(tf), feedMode: 'live', bars, lastPrice: bars.length ? bars[bars.length - 1].close : null });
       }
 

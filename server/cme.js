@@ -174,13 +174,16 @@ function fetchTradingViewBars(tvSymbol, parsed, barCount = 1200) {
             if (!Number.isFinite(t) || !Number.isFinite(c) || c <= 0 || t <= prevT) continue;
             prevT = t;
             const open = Number.isFinite(o) && o > 0 ? o : c;
-            bars.push({
+            const vol = v.length > 5 ? Number(v[5]) : NaN;
+            const bar = {
               time: t,
               open,
               high: Number.isFinite(h) && h > 0 ? Math.max(h, open, c) : Math.max(open, c),
               low: Number.isFinite(l) && l > 0 ? Math.min(l, open, c) : Math.min(open, c),
               close: c,
-            });
+            };
+            if (Number.isFinite(vol) && vol > 0) bar.volume = vol;
+            bars.push(bar);
           }
           const needResample = parsed.seconds > 60 && String(Math.round(parsed.seconds / 60)) !== tvRes && !['1D', '1W', '1M'].includes(tvRes);
           const finalBars = needResample ? resampleOhlc(bars, parsed) : bars;
@@ -291,7 +294,10 @@ async function fetchCnbcBars(cnbcSymbol, period) {
     const open = Number.isFinite(o) ? o : c;
     const high = Number.isFinite(h) ? Math.max(h, open, c) : Math.max(open, c);
     const low = Number.isFinite(l) ? Math.min(l, open, c) : Math.min(open, c);
-    bars.push({ time: t, open, high, low, close: c });
+    const vol = parseNum(b.volume);
+    const bar = { time: t, open, high, low, close: c };
+    if (Number.isFinite(vol) && vol > 0) bar.volume = vol;
+    bars.push(bar);
   }
   return bars;
 }

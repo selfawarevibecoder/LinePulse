@@ -61,9 +61,12 @@ async function fetchBinanceHistory(symbol, parsed, count = 1000, toUnixSec = nul
     const high = Number.parseFloat(r[2]);
     const low = Number.parseFloat(r[3]);
     const close = Number.parseFloat(r[4]);
+    const vol = Number.parseFloat(r[5]);
     if (!Number.isFinite(t) || !Number.isFinite(close) || t <= prevT) continue;
     prevT = t;
-    bars.push({ time: t, open, high, low, close });
+    const bar = { time: t, open, high, low, close };
+    if (Number.isFinite(vol) && vol > 0) bar.volume = vol;
+    bars.push(bar);
   }
   if (needsResample && bars.length) {
     bars = resampleOhlc(bars, parsed);
@@ -99,13 +102,18 @@ async function fetchCoinbaseHistory(symbol, parsed, count = 300, toUnixSec = nul
 
   // Coinbase returns descending [time, low, high, open, close, volume]
   let bars = rows
-    .map((r) => ({
-      time: Math.floor(Number(r[0])),
-      low: Number(r[1]),
-      high: Number(r[2]),
-      open: Number(r[3]),
-      close: Number(r[4]),
-    }))
+    .map((r) => {
+      const vol = Number(r[5]);
+      const bar = {
+        time: Math.floor(Number(r[0])),
+        low: Number(r[1]),
+        high: Number(r[2]),
+        open: Number(r[3]),
+        close: Number(r[4]),
+      };
+      if (Number.isFinite(vol) && vol > 0) bar.volume = vol;
+      return bar;
+    })
     .filter((b) => Number.isFinite(b.time) && Number.isFinite(b.close))
     .sort((a, b) => a.time - b.time);
 
@@ -168,13 +176,18 @@ async function fetchBybitHistory(symbol, parsed, count = 1000, toUnixSec = null)
 
   // Bybit returns descending [startTimeMs, open, high, low, close, volume, turnover]
   let bars = json.result.list
-    .map((r) => ({
-      time: Math.floor(Number(r[0]) / 1000),
-      open: Number.parseFloat(r[1]),
-      high: Number.parseFloat(r[2]),
-      low: Number.parseFloat(r[3]),
-      close: Number.parseFloat(r[4]),
-    }))
+    .map((r) => {
+      const vol = Number.parseFloat(r[5]);
+      const bar = {
+        time: Math.floor(Number(r[0]) / 1000),
+        open: Number.parseFloat(r[1]),
+        high: Number.parseFloat(r[2]),
+        low: Number.parseFloat(r[3]),
+        close: Number.parseFloat(r[4]),
+      };
+      if (Number.isFinite(vol) && vol > 0) bar.volume = vol;
+      return bar;
+    })
     .filter((b) => Number.isFinite(b.time) && Number.isFinite(b.close))
     .sort((a, b) => a.time - b.time);
 
@@ -226,9 +239,12 @@ async function fetchKrakenHistory(symbol, parsed) {
     const high = Number.parseFloat(r[2]);
     const low = Number.parseFloat(r[3]);
     const close = Number.parseFloat(r[4]);
+    const vol = Number.parseFloat(r[6]);
     if (!Number.isFinite(t) || !Number.isFinite(close) || t <= prevT) continue;
     prevT = t;
-    bars.push({ time: t, open, high, low, close });
+    const bar = { time: t, open, high, low, close };
+    if (Number.isFinite(vol) && vol > 0) bar.volume = vol;
+    bars.push(bar);
   }
   if (needsResample && bars.length) {
     bars = resampleOhlc(bars, parsed);

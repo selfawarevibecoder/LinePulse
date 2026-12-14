@@ -183,6 +183,8 @@ const DEFAULT_WATCHLIST = [
   { source: 'cme', symbol: '@URO.1', display: '6E1!', name: 'CME Euro FX Futures', precision: 5 },
   { source: 'cme', symbol: '@CL.1', display: 'CL1!', name: 'NYMEX Crude Oil Futures', precision: 2 },
   { source: 'cme', symbol: '@DJ.1', display: 'YM1!', name: 'CBOT Mini Dow Futures', precision: 1 },
+  { source: 'cme', symbol: '@BTC.1', display: 'BTC1!', name: 'CME Bitcoin Futures', precision: 1 },
+  { source: 'cme', symbol: '@ETH.1', display: 'ETH1!', name: 'CME Ether Futures', precision: 2 },
   { source: 'binance', symbol: 'BTCUSDT', display: 'BTC/USDT', name: 'Bitcoin / Tether (Binance)', precision: 2 },
   { source: 'coinbase', symbol: 'ETH-USD', display: 'ETH/USD', name: 'Ethereum / USD (Coinbase)', precision: 2 },
   { source: 'stocks', symbol: 'NVDA', display: 'NVDA', name: 'NVIDIA Corporation', precision: 2 },
@@ -321,6 +323,7 @@ const settingsBtn = document.getElementById('settings-btn');
 
 // Drawing Toolbar
 const drawToolbar = document.getElementById('draw-toolbar');
+const drawZoomOutBtn = document.getElementById('draw-zoom-out-btn');
 const drawMagnetBtn = document.getElementById('draw-magnet-btn');
 const drawHideAllBtn = document.getElementById('draw-hide-all-btn');
 const drawLayersBtn = document.getElementById('draw-layers-btn');
@@ -1844,7 +1847,11 @@ styleClearDrawingsBtn.addEventListener('click', () => {
 function setActiveDrawingTool(tool) {
   activeDrawingTool = tool || 'cursor';
   for (const btn of drawToolbar.querySelectorAll('.draw-btn[data-tool]')) {
-    btn.classList.toggle('active', btn.dataset.tool === activeDrawingTool);
+    const isActive = btn.dataset.tool === activeDrawingTool;
+    btn.classList.toggle('active', isActive);
+    if (btn.id === 'draw-zoom-in-btn') {
+      btn.setAttribute('aria-pressed', String(isActive));
+    }
   }
   for (const pane of panes.values()) {
     pane.setDrawingTool(activeDrawingTool, activeDrawingColor, Boolean(prefs.magnetMode));
@@ -2669,7 +2676,16 @@ drawLayersBtn.addEventListener('click', () => {
 drawToolbar.addEventListener('click', (e) => {
   const btn = e.target.closest('.draw-btn[data-tool]');
   if (!btn) return;
-  setActiveDrawingTool(btn.dataset.tool);
+  const nextTool = btn.dataset.tool;
+  if (nextTool === 'zoomin' && activeDrawingTool === 'zoomin') {
+    setActiveDrawingTool('cursor');
+  } else {
+    setActiveDrawingTool(nextTool);
+  }
+});
+
+drawZoomOutBtn?.addEventListener('click', () => {
+  panes.get(activePaneId)?.zoomOut({ preferHistory: true });
 });
 
 drawMagnetBtn.addEventListener('click', toggleMagnetMode);
@@ -2880,6 +2896,17 @@ function updateStreamSubscription() {
   }
 
   fallbackEventSource = new EventSource(`/api/stream?${qs.toString()}`);
+  let sseReconnectTimer = null;
+  fallbackEventSource.onerror = () => {
+    if (!fallbackEventSource || fallbackEventSource.readyState === 2) {
+      if (sseReconnectTimer) return;
+      sseReconnectTimer = setTimeout(() => {
+        sseReconnectTimer = null;
+        lastStreamKey = '';
+        updateStreamSubscription();
+      }, 1500);
+    }
+  };
   fallbackEventSource.addEventListener('tick', (ev) => {
     try {
       handleIncomingTick(JSON.parse(ev.data));
@@ -2926,6 +2953,22 @@ function updateStreamSubscription() {
     }
   });
 }
+
+// Auto-heal live stream on mobile background resume or network switch (Wi-Fi <-> Cellular)
+let lastWakeReconnectMs = 0;
+function forceReconnectLiveStream() {
+  const now = Date.now();
+  if (now - lastWakeReconnectMs < 2000) return;
+  lastWakeReconnectMs = now;
+  if (!sharedWorkerPort) {
+    lastStreamKey = '';
+    updateStreamSubscription();
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') forceReconnectLiveStream();
+});
+window.addEventListener('online', () => forceReconnectLiveStream());
 
 // ============================================================================
 // Price Alerts: Web Audio Chime, Desktop OS Notification, Toast & CRUD UI
@@ -4383,6 +4426,15 @@ window.addEventListener('keydown', (e) => {
   if (e.key === '/') {
     e.preventDefault();
     openSymbolDialog('pane', activePaneId);
+  } else if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === '+' || e.key === '=')) {
+    e.preventDefault();
+    panes.get(activePaneId)?.zoomIn({ saveHistory: false });
+  } else if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key === '-') {
+    e.preventDefault();
+    panes.get(activePaneId)?.zoomOut({ preferHistory: true });
+  } else if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    setActiveDrawingTool(activeDrawingTool === 'zoomin' ? 'cursor' : 'zoomin');
   } else if (e.key.toLowerCase() === 'm') {
     e.preventDefault();
     toggleMagnetMode();

@@ -323,6 +323,7 @@ const settingsBtn = document.getElementById('settings-btn');
 
 // Drawing Toolbar
 const drawToolbar = document.getElementById('draw-toolbar');
+const drawZoomInBtn = document.getElementById('draw-zoom-in-btn');
 const drawZoomOutBtn = document.getElementById('draw-zoom-out-btn');
 const drawMagnetBtn = document.getElementById('draw-magnet-btn');
 const drawHideAllBtn = document.getElementById('draw-hide-all-btn');
@@ -1847,11 +1848,7 @@ styleClearDrawingsBtn.addEventListener('click', () => {
 function setActiveDrawingTool(tool) {
   activeDrawingTool = tool || 'cursor';
   for (const btn of drawToolbar.querySelectorAll('.draw-btn[data-tool]')) {
-    const isActive = btn.dataset.tool === activeDrawingTool;
-    btn.classList.toggle('active', isActive);
-    if (btn.id === 'draw-zoom-in-btn') {
-      btn.setAttribute('aria-pressed', String(isActive));
-    }
+    btn.classList.toggle('active', btn.dataset.tool === activeDrawingTool);
   }
   for (const pane of panes.values()) {
     pane.setDrawingTool(activeDrawingTool, activeDrawingColor, Boolean(prefs.magnetMode));
@@ -2676,12 +2673,11 @@ drawLayersBtn.addEventListener('click', () => {
 drawToolbar.addEventListener('click', (e) => {
   const btn = e.target.closest('.draw-btn[data-tool]');
   if (!btn) return;
-  const nextTool = btn.dataset.tool;
-  if (nextTool === 'zoomin' && activeDrawingTool === 'zoomin') {
-    setActiveDrawingTool('cursor');
-  } else {
-    setActiveDrawingTool(nextTool);
-  }
+  setActiveDrawingTool(btn.dataset.tool);
+});
+
+drawZoomInBtn?.addEventListener('click', () => {
+  panes.get(activePaneId)?.zoomIn({ saveHistory: false });
 });
 
 drawZoomOutBtn?.addEventListener('click', () => {
@@ -4432,9 +4428,6 @@ window.addEventListener('keydown', (e) => {
   } else if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key === '-') {
     e.preventDefault();
     panes.get(activePaneId)?.zoomOut({ preferHistory: true });
-  } else if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
-    e.preventDefault();
-    setActiveDrawingTool(activeDrawingTool === 'zoomin' ? 'cursor' : 'zoomin');
   } else if (e.key.toLowerCase() === 'm') {
     e.preventDefault();
     toggleMagnetMode();

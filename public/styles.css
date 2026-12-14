@@ -1233,10 +1233,6 @@ body.resizing-row * {
   cursor: crosshair;
 }
 
-.pane-canvas-host.zoom-mode {
-  cursor: zoom-in;
-}
-
 /* TradingView-style floating bottom-center Zoom Out / Zoom In controls */
 .pane-zoom-pills {
   position: absolute;

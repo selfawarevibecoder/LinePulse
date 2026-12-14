@@ -78,8 +78,6 @@ const DICT = {
     'zoom.outLabel': 'Zoom Out',
     'zoom.inTitle': 'Zoom In (+)',
     'zoom.outTitle': 'Zoom Out (-)',
-    'zoom.toolTitle': 'Zoom In — Drag area or click chart to zoom (Shortcut: Z / +)',
-    'zoom.toolOutTitle': 'Zoom Out — Step back / zoom out (Shortcut: -)',
   },
   tr: {
     // Dynamic confirmations & toasts
@@ -153,8 +151,6 @@ const DICT = {
     'zoom.outLabel': 'Uzaklaştır',
     'zoom.inTitle': 'Yakınlaştır (+)',
     'zoom.outTitle': 'Uzaklaştır (-)',
-    'zoom.toolTitle': 'Yakınlaştır (Büyüteç) — Alan seçerek veya tıklayarak yakınlaştır (Kısayol: Z / +)',
-    'zoom.toolOutTitle': 'Uzaklaştır — Önceki görünüme dön / uzaklaştır (Kısayol: -)',
   },
 };
 
@@ -344,12 +340,12 @@ export function applyDomTranslations(root = document) {
   // 3. Sync language toggle pills, zoom tooltips & Settings select
   const drawZoomInBtn = root.getElementById ? root.getElementById('draw-zoom-in-btn') : root.querySelector('#draw-zoom-in-btn');
   if (drawZoomInBtn) {
-    drawZoomInBtn.title = t('zoom.toolTitle');
+    drawZoomInBtn.title = t('zoom.inTitle');
     drawZoomInBtn.setAttribute('aria-label', t('zoom.inLabel'));
   }
   const drawZoomOutBtn = root.getElementById ? root.getElementById('draw-zoom-out-btn') : root.querySelector('#draw-zoom-out-btn');
   if (drawZoomOutBtn) {
-    drawZoomOutBtn.title = t('zoom.toolOutTitle');
+    drawZoomOutBtn.title = t('zoom.outTitle');
     drawZoomOutBtn.setAttribute('aria-label', t('zoom.outLabel'));
   }
   for (const el of root.querySelectorAll('.pane-zoom-in-btn')) {

@@ -176,7 +176,6 @@ export class ChartPane {
     this.editBarOpen = false;
     this.dragInfo = null;
     this.marqueeInfo = null;
-    this.zoomBoxInfo = null;
     this.zoomHistory = [];
 
     this._buildDom();
@@ -849,10 +848,8 @@ export class ChartPane {
     if (typeof magnetEnabled === 'boolean') this.magnetEnabled = magnetEnabled;
     this.draftDrawing = null;
     this.marqueeInfo = null;
-    this.zoomBoxInfo = null;
     this.drawingsPrimitive.setMarquee(null);
-    this.hostEl.classList.toggle('drawing-mode', this.activeTool !== 'cursor' && this.activeTool !== 'zoomin');
-    this.hostEl.classList.toggle('zoom-mode', this.activeTool === 'zoomin');
+    this.hostEl.classList.toggle('drawing-mode', this.activeTool !== 'cursor');
     this.drawingsPrimitive.setSnapIndicator(null);
     this.drawingsPrimitive.setData(this.drawings, this.draftDrawing, this.selectedDrawingIds);
   }
@@ -1771,12 +1768,6 @@ export class ChartPane {
   }
 
   finishActiveDraft() {
-    if (this.zoomBoxInfo) {
-      this.zoomBoxInfo = null;
-      this._setChartPanEnabled(true);
-      this.drawingsPrimitive.setMarquee(null);
-      return true;
-    }
     if (!this.draftDrawing) return false;
     if (this.draftDrawing.type === 'zigzag') {
       const finished = { ...this.draftDrawing };
@@ -1927,15 +1918,6 @@ export class ChartPane {
       if (!this._isInsidePlotArea(x, y)) return;
 
       const useMagnet = e.altKey ? !this.magnetEnabled : this.magnetEnabled;
-
-      if (this.activeTool === 'zoomin') {
-        e.preventDefault();
-        e.stopPropagation();
-        this.zoomBoxInfo = { x1: x, y1: y, x2: x, y2: y };
-        this._setChartPanEnabled(false);
-        this.drawingsPrimitive.setMarquee({ ...this.zoomBoxInfo, mode: 'zoom' });
-        return;
-      }
 
       if (this.activeTool !== 'cursor') {
         e.preventDefault();
@@ -2193,15 +2175,8 @@ export class ChartPane {
       const { x, y } = this._getRelativeCoords(e);
       const useMagnet = e.altKey ? !this.magnetEnabled : this.magnetEnabled;
 
-      if (this.zoomBoxInfo) {
-        this.zoomBoxInfo.x2 = x;
-        this.zoomBoxInfo.y2 = y;
-        this.drawingsPrimitive.setMarquee({ ...this.zoomBoxInfo, mode: 'zoom' });
-        return;
-      }
-
       if (this.activeTool !== 'cursor' && !this.draftDrawing) {
-        if (useMagnet && this.activeTool !== 'text' && this.activeTool !== 'zoomin' && this._isInsidePlotArea(x, y)) {
+        if (useMagnet && this.activeTool !== 'text' && this._isInsidePlotArea(x, y)) {
           const snap = this._snapToBarOhlc(x, y);
           this.drawingsPrimitive.setSnapIndicator(
             snap ? { x: snap.snapX, y: snap.snapY, color: this.drawingColor } : null
@@ -2488,17 +2463,6 @@ export class ChartPane {
       this.isPanningChart = false;
       if (wasPanning && this.pendingOlderBars) {
         this._flushPendingOlderBars();
-      }
-      if (this.zoomBoxInfo) {
-        const z = this.zoomBoxInfo;
-        this.zoomBoxInfo = null;
-        this._setChartPanEnabled(true);
-        this.drawingsPrimitive.setMarquee(null);
-        const zoomKind = this.zoomToPixelRect(z.x1, z.y1, z.x2, z.y2);
-        if (zoomKind === 'box') {
-          this.callbacks.onDrawingFinished();
-        }
-        return;
       }
       if (this.marqueeInfo) {
         const m = this.marqueeInfo;

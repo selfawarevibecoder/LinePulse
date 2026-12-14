@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Build CLEAN PUBLIC Standalone Android APK for Velox Charts (v1.4.2)
+# Build CLEAN PUBLIC Standalone Android APK for Velox Charts (v1.4.3)
 # - ZERO personal API keys, ZERO personal IPs, ZERO tracking, ZERO Firebase credentials!
 # - Lightweight (~10 MB) — works out-of-the-box with free Crypto, CME, FX Spot TRY & BIST!
 # - Users can enter their OWN free OANDA Practice API key in Settings (stored locally only).
@@ -51,7 +51,7 @@ if [ ! -d android ]; then
   npx cap add android
 fi
 
-# Patch AndroidManifest, styles.xml (cutout + dark bars), and version 1.4.2
+# Patch AndroidManifest, styles.xml (cutout + dark bars), and version 1.4.3
 node -e "
 const fs = require('fs');
 const mp = 'android/app/src/main/AndroidManifest.xml';
@@ -65,7 +65,7 @@ if (fs.existsSync(mp)) {
 const p = 'android/app/build.gradle';
 if (fs.existsSync(p)) {
   let g = fs.readFileSync(p, 'utf8');
-  g = g.replace(/versionCode\s+\d+/, 'versionCode 142').replace(/versionName\s+\"[^\"]+\"/, 'versionName \"1.4.2\"');
+  g = g.replace(/versionCode\s+\d+/, 'versionCode 143').replace(/versionName\s+\"[^\"]+\"/, 'versionName \"1.4.3\"');
   fs.writeFileSync(p, g, 'utf8');
 }
 const stPath = 'android/app/src/main/res/values/styles.xml';
@@ -96,5 +96,5 @@ npx cap sync android
 cd android
 ./gradlew assembleDebug --max-workers=2
 mkdir -p ../../dist-desktop
-cp app/build/outputs/apk/debug/app-debug.apk ../../dist-desktop/VeloxCharts-1.4.2-Public-Android.apk
-echo "✅ Built Clean Public APK: dist-desktop/VeloxCharts-1.4.2-Public-Android.apk"
+cp app/build/outputs/apk/debug/app-debug.apk ../../dist-desktop/VeloxCharts-1.4.3-Public-Android.apk
+echo "✅ Built Clean Public APK: dist-desktop/VeloxCharts-1.4.3-Public-Android.apk"
